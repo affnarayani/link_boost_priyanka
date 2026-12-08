@@ -2,12 +2,12 @@ name: 1A. Search Post to Comment
 
 on:
   schedule:
-    - cron: '12 11 * * *'
-    - cron: '50 18 * * *'
-    - cron: '15 9 * * *'
-    - cron: '3 14 * * *'
-    - cron: '52 5 * * *'
-    - cron: '5 17 * * *'
+    - cron: '59 9 * * *'
+    - cron: '46 11 * * *'
+    - cron: '4 22 * * *'
+    - cron: '43 10 * * *'
+    - cron: '53 8 * * *'
+    - cron: '45 22 * * *'
   workflow_dispatch:
 
 env:
