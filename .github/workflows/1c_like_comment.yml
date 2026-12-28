@@ -90,6 +90,8 @@ jobs:
           DECRYPT_KEY: ${{ secrets.DECRYPT_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           API_KEY: ${{ secrets.API_KEY }}
+          EMAIL: ${{ secrets.EMAIL }}
+          PASSWORD: ${{ secrets.PASSWORD }}
         run: |
           python like_comment.py
 
