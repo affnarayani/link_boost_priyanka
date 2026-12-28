@@ -117,12 +117,12 @@ post_like_button = page.locator("button:has-text('Like')")
 post_like_button = page.locator("button[data-test-id='like-button']")
 post_like_button = page.get_by_role("button", name="Reaction button state: no")
 
-post_comment_button = page.get_by_role("button", name="Comment", exact=True) :: "Comment" button in the social-actions bar of a LinkedIn post, speech-bubble icon; it renders disabled when commenting is turned off
+post_comment_button = page.locator("button").filter(has_text="Comment") :: "Comment" button in the social-actions bar of a LinkedIn post, speech-bubble icon; it renders disabled when commenting is turned off
+post_comment_button = page.get_by_role("button", name="Comment", exact=True)
 post_comment_button = page.get_by_role("button", name=re.compile(r"Comment", re.IGNORECASE))
 post_comment_button = page.locator("button[aria-label*='Comment']")
 post_comment_button = page.locator("button.artdeco-button:has-text('Comment')")
 post_comment_button = page.locator("button[data-test-id='comment-button']")
-post_comment_button = page.locator("button").filter(has_text="Comment")
 
 # --- Composer --------------------------------------------------------------
 start_a_post_button = page.get_by_role("button", name="Start a post") :: "Start a post" button at the top of the LinkedIn feed composer card
