@@ -138,14 +138,7 @@ def _read_session_cookie_from_disk() -> Tuple[Optional[Dict[str, Any]], bool]:
         except (ValueError, OSError):
             data = None
 
-    cookie = None
-    if isinstance(data, dict):
-        cookie = data.get(config.SESSION_COOKIE_NAME)
-    elif isinstance(data, list):
-        for entry in data:
-            if isinstance(entry, dict) and entry.get("name") == config.SESSION_COOKIE_NAME:
-                cookie = entry
-                break
+    cookie = data.get(config.SESSION_COOKIE_NAME) if isinstance(data, dict) else None
     if not isinstance(cookie, dict) or "value" not in cookie:
         return None, False
 
