@@ -11,7 +11,44 @@ permissions:
 jobs:
   retry-workflows:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install Dependencies
+        run: pip install requests
+
+      - name: Connect to NetBird
+        id: netbird
+        uses: ankurk91/netbird-action@v2
+        with:
+          setup-key: ${{ secrets.NETBIRD_SETUP_KEY }}
+          peer-name: gh-${{ github.run_id }}-${{ github.run_attempt }}
+          diagnostics: true
+          timeout: 120
+
+      - name: Check NetBird connection
+        run: |
+          echo "===== NETBIRD STATUS ====="
+          sudo netbird status
+          echo "===== NETBIRD NETWORKS ====="
+          sudo netbird networks ls
+          echo "===== DETAILED STATUS ====="
+          sudo netbird status -d
+
+      - name: Verify outgoing public IP
+        run: |
+          echo "===== CHECKING OUTGOING PUBLIC IP ====="
+          CURRENT_IP=$(curl -4 -fsS --connect-timeout 15 --max-time 30 https://api.ipify.org)
+          FIRST_OCTET=$(echo "$CURRENT_IP" | cut -d. -f1)
+          echo "Detected Public IP: ${FIRST_OCTET}.xx.xx.xx"
+
       - name: Check for skipped and failed workflow runs
         id: check-runs
         env:
@@ -142,7 +179,7 @@ jobs:
             echo "No failed workflow runs found."
             echo "has_failed=false" >> $GITHUB_OUTPUT
           fi
-      
+        
       - name: Mark this run for deletion
         run: |
           if [ "${{ steps.check-runs.outputs.has_failed }}" == "true" ]; then

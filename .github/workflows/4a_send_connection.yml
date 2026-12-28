@@ -28,6 +28,7 @@ env:
 jobs:
   run-script:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
@@ -49,37 +50,36 @@ jobs:
           pip install -r requirements.txt
           playwright install chromium --with-deps
 
-      - name: Install and Start Cloudflare WARP (TUN Global Mode)
+      - name: Connect to NetBird
+        id: netbird
+        uses: ankurk91/netbird-action@v2
+        with:
+          setup-key: ${{ secrets.NETBIRD_SETUP_KEY }}
+          peer-name: gh-${{ github.run_id }}-${{ github.run_attempt }}
+          diagnostics: true
+          timeout: 120
+
+      - name: Check NetBird connection
         run: |
-          # 1. Add the repository and GPG key
-          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
-          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
-          
-          # 2. Install
-          sudo apt-get update && sudo apt-get install -y cloudflare-warp
-          
-          # 3. Start Service
-          sudo systemctl start warp-svc
-          sleep 2
-          
-          # 4. Register (New CLI Syntax compatible)
-          warp-cli --accept-tos registration new || warp-cli registration new
-          
-          # 5. Switch the mode from PROXY to TUN (standard VPN)
-          # This routes all GitHub runner internet traffic through WARP
-          warp-cli --accept-tos mode warp || warp-cli mode warp
-          
-          # 6. Connect
-          warp-cli --accept-tos connect || warp-cli connect
-          sleep 5
-          
-          # 7. Verify that the whole system IP changed
-          curl https://cloudflare.com/cdn-cgi/trace
+          echo "===== NETBIRD STATUS ====="
+          sudo netbird status
+          echo "===== NETBIRD NETWORKS ====="
+          sudo netbird networks ls
+          echo "===== DETAILED STATUS ====="
+          sudo netbird status -d
+
+      - name: Verify outgoing public IP
+        run: |
+          echo "===== CHECKING OUTGOING PUBLIC IP ====="
+          CURRENT_IP=$(curl -4 -fsS --connect-timeout 15 --max-time 30 https://api.ipify.org)
+          FIRST_OCTET=$(echo "$CURRENT_IP" | cut -d. -f1)
+          echo "Detected Public IP: ${FIRST_OCTET}.xx.xx.xx"
 
       - name: Execute Automation Script
         env:
           DECRYPT_KEY: ${{ secrets.DECRYPT_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          API_KEY: ${{ secrets.API_KEY }}
         run: |
           python send_connection.py
 
@@ -95,10 +95,7 @@ jobs:
         if: success()
         run: |
           git add json/scraped_connections.json
-          # Self-healing locators: persist recorded fixes and auto-corrected .txt fallbacks
-          [ -f locators/changed_locators.json ] && git add locators/changed_locators.json
           [ -f locators/linkedin_locators.txt ] && git add locators/linkedin_locators.txt
-          [ -f locators/chatgpt_locators.txt ] && git add locators/chatgpt_locators.txt
           if git diff --staged --quiet; then
             echo "[INFO] No changes detected in pipeline state files. Skipping push."
           else

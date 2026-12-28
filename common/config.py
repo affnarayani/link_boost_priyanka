@@ -1,4 +1,4 @@
-"""Shared configuration for the LinkedIn and ChatGPT automation suite.
+"""Shared configuration for the LinkedIn automation suite.
 
 Almost every tunable lives in ``json/config.json``. This module loads that file,
 validates it, and re-exports the values as plain constants so the rest of the
@@ -130,8 +130,6 @@ DEFAULT_DOM_TIMEOUT_MS = int(_number("timeout_ms", "default_dom", 15_000))
 LOGIN_DOM_TIMEOUT_MS = int(_number("timeout_ms", "login_dom", 120_000))
 ACTION_TIMEOUT_MS = int(_number("timeout_ms", "action", 10_000))
 DOWNLOAD_TIMEOUT_MS = int(_number("timeout_ms", "download", 60_000))
-CHATGPT_RESPONSE_TIMEOUT_MS = int(_number("timeout_ms", "chatgpt_response", 30_000))
-CHATGPT_TEXT_KEYBOARD_TIMEOUT_MS = int(_number("timeout_ms", "chatgpt_text_keyboard", 15_000))
 
 # --------------------------------------------------------------------------
 # Sites and entry points
@@ -146,8 +144,6 @@ LINKEDIN_PEOPLE_SEARCH_URL = str(_require("linkedin", "people_search_url"))
 CHALLENGE_PREFIX = str(_require("linkedin", "challenge_prefix"))
 CHALLENGE_V2_PREFIX = str(_require("linkedin", "challenge_v2_prefix"))
 
-CHATGPT_URL = str(_require("chatgpt", "url"))
-
 # --------------------------------------------------------------------------
 # Cookie encryption
 # --------------------------------------------------------------------------
@@ -158,15 +154,12 @@ LINKEDIN_COOKIES_DIR = _path("paths", "linkedin_cookies_dir", "linkedin_cookies"
 COOKIE_FILE = _path("paths", "plaintext_cookie_file", "cookies.json")
 ENCRYPTED_COOKIE_FILE = _path("paths", "encrypted_cookie_file", "linkedin_cookies/linkedin_cookies.json.encrypted")
 LINKEDIN_ENCRYPTED_COOKIES_FILE = ENCRYPTED_COOKIE_FILE
-CHATGPT_COOKIES_DIR = _path("paths", "chatgpt_cookies_dir", "chatgpt_cookies")
 
 # --------------------------------------------------------------------------
 # Pipeline state files
 # --------------------------------------------------------------------------
 LOCATORS_DIR = _path("paths", "locators_dir", "locators")
 LINKEDIN_LOCATORS_FILE = _path("paths", "linkedin_locators", "locators/linkedin_locators.txt")
-CHATGPT_LOCATORS_FILE = _path("paths", "chatgpt_locators", "locators/chatgpt_locators.txt")
-CHANGED_LOCATORS_FILE = _path("paths", "changed_locators_file", "locators/changed_locators.json")
 
 JSON_DIR = _path("paths", "json_dir", "json")
 STATUS_FILE = _path("paths", "status_file", "json/comment_status.json")
@@ -190,39 +183,14 @@ ONLYFILES_EXPIRY_SECONDS = int(_number("onlyfiles", "expiry_seconds", 172800))
 ONLYFILES_TIMEOUT_SECONDS = int(_number("onlyfiles", "request_timeout_seconds", 120))
 
 # --------------------------------------------------------------------------
-# Gemini Vision fallback
+# Gemini API (used for text generation and image prompt rewriting)
 # --------------------------------------------------------------------------
 GEMINI_API_KEY = env_str("GEMINI_API_KEY")
-GEMINI_MODEL = str(_value("vision", "model", "gemini-3.5-flash-lite"))
-VISION_FALLBACK_ENABLED = bool(_value("vision", "enabled", True))
-
-# Worst case per operation: click may spend 1 + VISION_CLICK_SCROLL_ATTEMPTS
-# calls, and wait_for one call per poll. Keep the run budget comfortably above
-# that so a single lookup cannot disable the fallback for the rest of the run.
-VISION_FALLBACK_MAX_CALLS = int(_number("vision", "max_calls", 150))
-VISION_CLICK_SCROLL_ATTEMPTS = int(_number("vision", "click_scroll_attempts", 5))
-VISION_WAIT_MAX_POLLS = int(_number("vision", "wait_max_polls", 5))
-VISION_WAIT_MAX_SECONDS = int(_number("vision", "wait_max_seconds", 15))
-VISION_REQUEST_TIMEOUT_SECONDS = int(_number("vision", "request_timeout_seconds", 60))
-VISION_TEMPERATURE = float(_number("vision", "temperature", 0.0))
-
-# --------------------------------------------------------------------------
-# Locator self-healing
-# --------------------------------------------------------------------------
-# When true, at program start each pending suggestion in
-# locators/changed_locators.json is applied to the corresponding locators/*.txt
-# as an extra fallback line under the same key, and the JSON entry is removed.
-# When false, entries are only removed once their suggested_locator already
-# exists in the .txt file (no automatic edit of the locator file).
-AUTO_CORRECT_LOCATOR = bool(_value("locator_healing", "auto_correct_locator", True))
+GEMINI_MODEL = str(_value("gemini", "model", "gemini-3.5-flash-lite"))
 
 # --------------------------------------------------------------------------
 # Script tunables
 # --------------------------------------------------------------------------
-CHATGPT_MAX_RETRIES = int(_number("chatgpt", "max_retries", 10))
-CHATGPT_SHARED_URL_MARKER = str(_value("chatgpt", "shared_url_marker", "chatgpt.com/s/"))
-CHATGPT_COPY_POPUP_SETTLE_MS = int(_number("chatgpt", "copy_popup_settle_ms", 2000))
-CHATGPT_CONTINUE_PROMPT_SETTLE_MS = int(_number("chatgpt", "continue_prompt_settle_ms", 3000))
 WITHDRAW_AFTER_DAYS = int(_number("linkedin", "withdraw_after_days", 7))
 EMPTY_PAGE_LIMIT = int(_number("pipeline", "empty_page_limit", 3))
 MAX_NAME_LENGTH = int(_number("pipeline", "max_name_length", 80))

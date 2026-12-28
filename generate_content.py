@@ -1,4 +1,4 @@
-"""Generate a LinkedIn post body with ChatGPT and store it in ``post.json``."""
+"""Generate a LinkedIn post body with Gemini 3.5 Flash Lite and store it in ``post.json``."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ import json
 import sys
 from typing import Optional
 
-from playwright.sync_api import Page
+from google import genai
+from google.genai import types
 
 from common import config
 from common.browser import (
@@ -15,8 +16,6 @@ from common.browser import (
     read_json,
     write_json,
 )
-from common.chatgpt import launch_chatgpt_session, teardown, verify_chatgpt_session
-from common.interact import CHATGPT_UI, LocatorResolutionError
 
 
 def can_run_script() -> bool:
@@ -106,56 +105,6 @@ def update_topic_status_in_json(topic_text: str) -> None:
     )
 
 
-def _wait_for_code_block(page: Page, attempts: int = 5, cycles: int = 15) -> Optional[str]:
-    """Poll the ChatGPT code block until the JSON payload stops growing."""
-    print("[STEP] Waiting for the JSON code block to finish streaming...", flush=True)
-
-    locator = CHATGPT_UI.resolve(page, "chatgpt_response_code_block", timeout_ms=config.CHATGPT_RESPONSE_TIMEOUT_MS)
-
-    if locator is None:
-        print("[FALLBACK] Code block not found in the DOM; asking Gemini Vision to read it.", flush=True)
-        text = CHATGPT_UI.vision.read_text(page, CHATGPT_UI.describe("chatgpt_response_code_block"))
-        return text if text and text.strip().endswith("}") else None
-
-    json_content = None
-    for attempt in range(1, attempts + 1):
-        print(f"[STEP] Checking the code block (attempt {attempt}/{attempts})...", flush=True)
-
-        last_length = 0
-        for cycle in range(cycles):
-            custom_random_wait(15, 30)
-
-            try:
-                current_text = locator.first.inner_text().strip()
-            except Exception:
-                break
-
-            current_length = len(current_text)
-            print(
-                f"[STREAM INFO] Cycle {cycle + 1}: previous length = {last_length}, "
-                f"current length = {current_length}",
-                flush=True,
-            )
-
-            if current_length > 0 and current_length == last_length:
-                if current_text.endswith("}"):
-                    json_content = current_text
-                    print("[OK] Content generation finished.", flush=True)
-                    break
-                print("[WARNING] Generation paused but the closing '}' is missing.", flush=True)
-
-            last_length = current_length
-
-        if json_content:
-            break
-
-        if attempt < attempts:
-            print("[WARNING] Code block not compiled yet. Waiting for the next window...", flush=True)
-            custom_random_wait(30, 60)
-
-    return json_content
-
-
 BUILD_PROMPT = (
     "IMPORTANT: Your entire response must be wrapped inside a single ```json code block. "
     "STRICTLY: Do not output any text, explanation, markdown, commentary, or notes before or after the JSON code block.\n\n"
@@ -220,6 +169,73 @@ BUILD_PROMPT = (
 )
 
 
+def _extract_json_from_response(text: str) -> Optional[dict]:
+    """Extract JSON object from Gemini response text."""
+    if not text:
+        return None
+
+    # Try to find a JSON code block
+    if "```json" in text:
+        start = text.find("```json") + 7
+        end = text.find("```", start)
+        if end != -1:
+            json_str = text[start:end].strip()
+        else:
+            json_str = text[start:].strip()
+    elif "```" in text:
+        start = text.find("```") + 3
+        end = text.find("```", start)
+        if end != -1:
+            json_str = text[start:end].strip()
+        else:
+            json_str = text[start:].strip()
+    else:
+        # Try to find JSON object directly
+        start = text.find("{")
+        end = text.rfind("}")
+        if start != -1 and end != -1 and end > start:
+            json_str = text[start:end + 1]
+        else:
+            return None
+
+    try:
+        return json.loads(json_str)
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _generate_with_gemini(prompt: str, max_retries: int = 3) -> Optional[str]:
+    """Call Gemini 3.5 Flash Lite API and return the response text."""
+    if not config.GEMINI_API_KEY:
+        print("[ERROR] GEMINI_API_KEY is not set.", flush=True)
+        return None
+
+    client = genai.Client(api_key=config.GEMINI_API_KEY)
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            print(f"[STEP] Calling Gemini 3.5 Flash Lite (attempt {attempt}/{max_retries})...", flush=True)
+            response = client.models.generate_content(
+                model=config.GEMINI_MODEL,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    temperature=0.7,
+                    response_mime_type="application/json",
+                ),
+            )
+            text = getattr(response, "text", "") or ""
+            if text.strip():
+                print("[OK] Gemini response received.", flush=True)
+                return text
+            print(f"[WARNING] Empty response from Gemini (attempt {attempt}).", flush=True)
+        except Exception as exc:
+            print(f"[WARNING] Gemini API call failed (attempt {attempt}): {exc}", flush=True)
+            if attempt < max_retries:
+                custom_random_wait(5, 10)
+
+    return None
+
+
 def run() -> None:
     print("[START] Script started", flush=True)
 
@@ -237,69 +253,37 @@ def run() -> None:
         print(f"[ERROR] Could not read the configuration files: {exc}", flush=True)
         sys.exit(1)
 
-    playwright_cm = None
-    browser = None
-    page = None
     try:
-        playwright_cm, _playwright, browser, _context, page = launch_chatgpt_session()
-        custom_random_wait(30, 60)
-        verify_chatgpt_session(page)
+        prompt = BUILD_PROMPT.format(topic=topic)
+        print(f"[STEP] Generating content for topic: '{topic}'", flush=True)
 
-        print("[STEP] Locating the chat textbox...", flush=True)
-        CHATGPT_UI.click(page, "chatgpt_chat_input")
-        custom_random_wait(15, 30)
-
-        print("[STEP] Entering the prompt into the textbox...", flush=True)
-        CHATGPT_UI.fill(page, "chatgpt_chat_input", BUILD_PROMPT.format(topic=topic))
-        custom_random_wait(15, 30)
-
-        print("[STEP] Locating and clicking the send button...", flush=True)
-        CHATGPT_UI.click(page, "chatgpt_send_button")
-        custom_random_wait(30, 60)
-
-        json_content = _wait_for_code_block(page)
-
-        if not json_content:
-            print("[ERROR] No data fetched from ChatGPT. Exiting...", flush=True)
-            capture_and_upload_error(page)
+        response_text = _generate_with_gemini(prompt)
+        if not response_text:
+            print("[ERROR] No data fetched from Gemini. Exiting...", flush=True)
             sys.exit(1)
 
-        try:
-            print("[STEP] Parsing the content as JSON...", flush=True)
-            if json_content.startswith("```json"):
-                json_content = json_content.split("```json", 1)[1]
-            if json_content.endswith("```"):
-                json_content = json_content.rsplit("```", 1)[0]
-
-            parsed_json = json.loads(json_content.strip())
-            parsed_json["title"] = topic
-
-            print(f"[STEP] Saving to {config.POST_FILE.name}...", flush=True)
-            write_json(config.POST_FILE, parsed_json)
-            print(f"[OK] LinkedIn post saved to {config.POST_FILE.name}", flush=True)
-
-            update_topic_status_in_json(topic)
-
-        except json.JSONDecodeError as exc:
-            print(f"[ERROR] Failed to parse the content JSON: {exc}. Exiting...", flush=True)
-            capture_and_upload_error(page)
+        print("[STEP] Parsing the content as JSON...", flush=True)
+        parsed_json = _extract_json_from_response(response_text)
+        if not parsed_json:
+            print("[ERROR] Failed to parse the content JSON from Gemini response.", flush=True)
             sys.exit(1)
 
-        print("[STEP] Performing a random wait before normal browser closure...", flush=True)
+        parsed_json["title"] = topic
+
+        print(f"[STEP] Saving to {config.POST_FILE.name}...", flush=True)
+        write_json(config.POST_FILE, parsed_json)
+        print(f"[OK] LinkedIn post saved to {config.POST_FILE.name}", flush=True)
+
+        update_topic_status_in_json(topic)
+
+        print("[STEP] Performing a random wait before normal exit...", flush=True)
         custom_random_wait(15, 30)
 
     except SystemExit:
         raise
-    except LocatorResolutionError as exc:
-        print(f"[ERROR] {exc}", flush=True)
-        capture_and_upload_error(page)
-        sys.exit(1)
     except Exception as exc:
         print(f"[ERROR] {exc}", flush=True)
-        capture_and_upload_error(page)
         sys.exit(1)
-    finally:
-        teardown(playwright_cm, browser)
 
 
 if __name__ == "__main__":

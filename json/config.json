@@ -18,22 +18,10 @@
         "default_dom": 15000,
         "login_dom": 120000,
         "action": 10000,
-        "download": 60000,
-        "chatgpt_response": 30000,
-        "chatgpt_text_keyboard": 15000
+        "download": 60000
     },
-    "vision": {
-        "model": "gemini-3.5-flash-lite",
-        "enabled": true,
-        "max_calls": 150,
-        "request_timeout_seconds": 60,
-        "wait_max_polls": 5,
-        "wait_max_seconds": 15,
-        "click_scroll_attempts": 5,
-        "temperature": 0.0
-    },
-    "locator_healing": {
-        "auto_correct_locator": true
+    "gemini": {
+        "model": "gemini-3.5-flash-lite"
     },
     "onlyfiles": {
         "upload_url": "https://api.onlyfiles.com/v1/upload",
@@ -52,24 +40,14 @@
         "session_cookie_name": "li_at",
         "withdraw_after_days": 7
     },
-    "chatgpt": {
-        "url": "https://chatgpt.com/",
-        "max_retries": 10,
-        "shared_url_marker": "chatgpt.com/s/",
-        "copy_popup_settle_ms": 2000,
-        "continue_prompt_settle_ms": 3000
-    },
     "paths": {
         "locators_dir": "locators",
         "linkedin_locators": "locators/linkedin_locators.txt",
-        "chatgpt_locators": "locators/chatgpt_locators.txt",
-        "changed_locators_file": "locators/changed_locators.json",
         "json_dir": "json",
         "config_file": "json/config.json",
         "linkedin_cookies_dir": "linkedin_cookies",
         "plaintext_cookie_file": "cookies.json",
         "encrypted_cookie_file": "linkedin_cookies/linkedin_cookies.json.encrypted",
-        "chatgpt_cookies_dir": "chatgpt_cookies",
         "image_dir": "image",
         "image_file": "image/image.png",
         "error_dir": "error",

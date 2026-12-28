@@ -16,6 +16,7 @@ env:
 jobs:
   run-automation:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Runs only when manually triggered, OR when the upstream workflow completed with conclusion 'success'
     if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
 
@@ -44,54 +45,55 @@ jobs:
         run: |
           git pull origin ${GITHUB_REF_NAME:-main} --rebase
 
-      # 5. Cloudflare WARP Proxy Setup
-      - name: Install and Start Cloudflare WARP (TUN Global Mode)
-        run: |
-          # 1. Add the repository and GPG key
-          curl -fsSL https://pkg.cloudflareclient.com/pubkey.gpg | sudo gpg --yes --dearmor --output /usr/share/keyrings/cloudflare-warp-archive-keyring.gpg
-          echo "deb [signed-by=/usr/share/keyrings/cloudflare-warp-archive-keyring.gpg] https://pkg.cloudflareclient.com/ $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/cloudflare-client.list
-          
-          # 2. Install
-          sudo apt-get update && sudo apt-get install -y cloudflare-warp
-          
-          # 3. Start Service
-          sudo systemctl start warp-svc
-          sleep 2
-          
-          # 4. Register (New CLI Syntax compatible)
-          warp-cli --accept-tos registration new || warp-cli registration new
-          
-          # 5. Switch the mode from PROXY to TUN (standard VPN)
-          # This routes all GitHub runner internet traffic through WARP
-          warp-cli --accept-tos mode warp || warp-cli mode warp
-          
-          # 6. Connect
-          warp-cli --accept-tos connect || warp-cli connect
-          sleep 5
-          
-          # 7. Verify that the whole system IP changed
-          curl https://cloudflare.com/cdn-cgi/trace
-
-      # 6. Install required packages from requirements.txt or raw fallbacks
+      # 5. Install required packages from requirements.txt or raw fallbacks
       - name: Install Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # 7. Set up Playwright Chromium browser and its system binaries
+      # 6. Set up Playwright Chromium browser and its system binaries
       - name: Install Playwright and System Dependencies
         run: |
           python -m playwright install --with-deps chromium
 
-      # 8. Run the core automation script (Clean Headless Execution)
+      # 7. Connect to NetBird
+      - name: Connect to NetBird
+        id: netbird
+        uses: ankurk91/netbird-action@v2
+        with:
+          setup-key: ${{ secrets.NETBIRD_SETUP_KEY }}
+          peer-name: gh-${{ github.run_id }}-${{ github.run_attempt }}
+          diagnostics: true
+          timeout: 120
+
+      # 8. Check NetBird connection
+      - name: Check NetBird connection
+        run: |
+          echo "===== NETBIRD STATUS ====="
+          sudo netbird status
+          echo "===== NETBIRD NETWORKS ====="
+          sudo netbird networks ls
+          echo "===== DETAILED STATUS ====="
+          sudo netbird status -d
+
+      # 9. Verify outgoing public IP
+      - name: Verify outgoing public IP
+        run: |
+          echo "===== CHECKING OUTGOING PUBLIC IP ====="
+          CURRENT_IP=$(curl -4 -fsS --connect-timeout 15 --max-time 30 https://api.ipify.org)
+          FIRST_OCTET=$(echo "$CURRENT_IP" | cut -d. -f1)
+          echo "Detected Public IP: ${FIRST_OCTET}.xx.xx.xx"
+
+      # 10. Run the core automation script (Clean Headless Execution)
       - name: Run LinkedIn Like and Comment Script
         env:
           DECRYPT_KEY: ${{ secrets.DECRYPT_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          API_KEY: ${{ secrets.API_KEY }}
         run: |
           python like_comment.py
 
-      # 9. Archive Error Screenshot if script crashes
+      # 11. Archive Error Screenshot if script crashes
       - name: Upload Error Screenshot
         if: failure()
         uses: actions/upload-artifact@v4
@@ -101,7 +103,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      # 10. Commit and Push Any Changes (Safe State Sync with Stash)
+      # 12. Commit and Push Any Changes (Safe State Sync with Stash)
       - name: Commit and Push Any Changes
         if: always()
         run: |
@@ -115,10 +117,7 @@ jobs:
           
           [ -f json/comment_status.json ] && git add json/comment_status.json
           [ -f json/commented.json ] && git add json/commented.json
-          # Self-healing locators: persist recorded fixes and auto-corrected .txt fallbacks
-          [ -f locators/changed_locators.json ] && git add locators/changed_locators.json
           [ -f locators/linkedin_locators.txt ] && git add locators/linkedin_locators.txt
-          [ -f locators/chatgpt_locators.txt ] && git add locators/chatgpt_locators.txt
           
           if git diff --staged --quiet; then
             echo "No new state changes to commit."

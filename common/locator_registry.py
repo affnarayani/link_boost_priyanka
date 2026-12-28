@@ -277,11 +277,9 @@ class LocatorRegistry:
 # Platform registries
 # --------------------------------------------------------------------------
 LINKEDIN = LocatorRegistry(config.LINKEDIN_LOCATORS_FILE, "linkedin")
-CHATGPT = LocatorRegistry(config.CHATGPT_LOCATORS_FILE, "chatgpt")
 
 REGISTRIES: Dict[str, LocatorRegistry] = {
     "linkedin": LINKEDIN,
-    "chatgpt": CHATGPT,
 }
 
 

@@ -18,6 +18,7 @@ permissions:
 jobs:
   update-timings:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -35,6 +36,31 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+
+      - name: Connect to NetBird
+        id: netbird
+        uses: ankurk91/netbird-action@v2
+        with:
+          setup-key: ${{ secrets.NETBIRD_SETUP_KEY }}
+          peer-name: gh-${{ github.run_id }}-${{ github.run_attempt }}
+          diagnostics: true
+          timeout: 120
+
+      - name: Check NetBird connection
+        run: |
+          echo "===== NETBIRD STATUS ====="
+          sudo netbird status
+          echo "===== NETBIRD NETWORKS ====="
+          sudo netbird networks ls
+          echo "===== DETAILED STATUS ====="
+          sudo netbird status -d
+
+      - name: Verify outgoing public IP
+        run: |
+          echo "===== CHECKING OUTGOING PUBLIC IP ====="
+          CURRENT_IP=$(curl -4 -fsS --connect-timeout 15 --max-time 30 https://api.ipify.org)
+          FIRST_OCTET=$(echo "$CURRENT_IP" | cut -d. -f1)
+          echo "Detected Public IP: ${FIRST_OCTET}.xx.xx.xx"
 
       - name: Run timing.py
         run: python update_timing.py
