@@ -17,7 +17,7 @@
     "timeout_ms": {
         "default_dom": 15000,
         "login_dom": 120000,
-        "action": 10000,
+        "action": 60000,
         "download": 60000
     },
     "gemini": {
